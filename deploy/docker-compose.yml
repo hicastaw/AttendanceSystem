@@ -1,0 +1,54 @@
+# Triển khai server Lab Access lên máy chủ dùng chung (yirlodt-attendance).
+#
+#   Internet ──► nginx của server (80/443, HTTPS certbot) ──► 127.0.0.1:${WEB_PORT}
+#                                                              └► web :3001 (API + trang quản trị) ──► ai :8001
+#
+# Không mở cổng nào ra internet: web chỉ nghe ở 127.0.0.1 để nginx của server chuyển
+# tên miền vào; ai chỉ chạy trong mạng nội bộ Docker (AI service không có xác thực).
+#
+# Cách chạy: xem README.md (bash scripts/deploy.sh).
+
+name: yirlodt-attendance
+
+# Server dùng chung với nhiều dự án: giới hạn log và tài nguyên để không ảnh hưởng ai khác.
+x-limits: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  web:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    <<: *logging
+    cpus: 2
+    mem_limit: 1g
+    env_file: .env
+    environment:
+      PORT: 3001
+      AI_SERVICE_URL: http://ai:8001
+      DB_PATH: /app/backend/data/attendance.db
+    ports:
+      - "127.0.0.1:${WEB_PORT:-18096}:3001"
+    volumes:
+      - web-data:/app/backend/data   # SQLite: người dùng, khuôn mặt, lịch sử ra/vào
+    depends_on:
+      ai:
+        condition: service_healthy
+
+  ai:
+    build:
+      context: ./server/ai
+    restart: unless-stopped
+    <<: *logging
+    cpus: 4
+    mem_limit: 2g
+    expose:
+      - "8001"
+
+volumes:
+  web-data:
