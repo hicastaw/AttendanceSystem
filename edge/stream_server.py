@@ -6,21 +6,68 @@ from werkzeug.serving import make_server
 
 logger = logging.getLogger(__name__)
 
+# JavaScript dùng chung cho / và /kiosk (P1.5): chỉ hiện video khi camera có frame mới VÀ
+# trình duyệt đã tải được ảnh MJPEG; mất frame (frame age >= 3 giây), lỗi ảnh, ảnh tải quá
+# 3 giây hoặc mất kết nối Edge thì ẩn ảnh cũ, đóng request và hiện cảnh báo. Thử lại
+# /video_feed cách nhau tối thiểu 2 giây; gọi /health có timeout 2 giây. Kiểm thử:
+# tests/test_kiosk_preview.py (chạy bằng Chromium headless với video giả).
+_PREVIEW_JS = r"""
+const PREVIEW_STALE_S=3,PREVIEW_RETRY_MS=2000,PREVIEW_LOAD_TIMEOUT_MS=3000,HEALTH_TIMEOUT_MS=2000;
+async function readHealth(){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),HEALTH_TIMEOUT_MS);
+ try{
+  const r=await fetch('/health',{cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  return await r.json();
+ }finally{clearTimeout(timer);}
+}
+function monitorPreview(video,warning){
+ let loaded=false,lastStart=-Infinity,startedAt=0;
+ function close(){loaded=false;video.removeAttribute('src');video.style.visibility='hidden';}
+ function hide(message){close();warning.textContent=message;warning.hidden=false;}
+ video.addEventListener('load',()=>{
+  if(!video.src||loaded)return;
+  loaded=true;video.style.visibility='visible';warning.hidden=true;
+ });
+ video.addEventListener('error',()=>{if(video.src)hide('Mất luồng video — đang thử kết nối lại…');});
+ video.style.visibility='hidden';
+ return {
+  update(s){
+   const fresh=s&&s.camera_status==='streaming'&&s.frame_age_seconds!=null&&s.frame_age_seconds<PREVIEW_STALE_S;
+   if(!fresh){hide('Camera chưa có hình mới — đang chờ camera…');return false;}
+   if(loaded)return true;
+   const now=Date.now();
+   if(video.src){
+    if(now-startedAt>=PREVIEW_LOAD_TIMEOUT_MS)hide('Video tải quá lâu — đang thử lại…');
+    return false;
+   }
+   if(now-lastStart>=PREVIEW_RETRY_MS){
+    lastStart=startedAt=now;video.style.visibility='hidden';video.src='/video_feed?'+now;
+   }
+   return false;
+  },
+  unavailable(message){hide(message);},
+ };
+}
+"""
+
 _INDEX_HTML = """<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Edge AI — Live camera test</title>
 <style>body{margin:20px;background:#15171b;color:#eee;font:16px system-ui}img{width:100%;max-width:960px}
-pre{white-space:pre-wrap}td,th{padding:6px 12px;text-align:left}#warning{color:#ffd479}</style></head>
+pre{white-space:pre-wrap}td,th{padding:6px 12px;text-align:left}#warning,#preview-warning{color:#ffd479}</style></head>
 <body><h1>Edge AI — Live camera test</h1><p id="mode">Đang kết nối…</p>
-<p id="metrics"></p><p id="warning"></p><img src="/video_feed" alt="Đang chờ camera">
+<p id="metrics"></p><p id="warning"></p><p id="preview-warning">Đang kết nối camera…</p><img id="video" alt="Video camera">
 <p>Kết quả lần suy luận gần nhất (box giữ tối đa 1 giây giữa các lần AI):</p>
 <table><thead><tr><th>Danh tính</th><th>Cosine similarity</th><th>Detection score</th><th>Alignment / embedding</th><th>Trạng thái</th></tr></thead>
 <tbody id="faces"></tbody></table><pre id="error"></pre>
 <p><a href="/health">Health JSON</a> · Ảnh và kết quả live chỉ giữ trong RAM.</p>
-<script>
+<script>""" + _PREVIEW_JS + """
 const fmt=(v,d=1)=>v==null?'N/A':Number(v).toFixed(d);
+const preview=monitorPreview(document.getElementById('video'),document.getElementById('preview-warning'));
 async function refresh(){try{
- const r=await fetch('/health',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const s=await r.json();
+ const s=await readHealth();preview.update(s);
  document.getElementById('mode').textContent=s.test_mode?'TEST MODE — Không ghi điểm danh, không lưu ảnh':'ATTENDANCE MODE — Có thể ghi điểm danh';
  document.getElementById('mode').textContent+=` | Recognition: ${s.recognizer_model||'loading'} / ${s.recognizer_runtime||'loading'}`;
  document.getElementById('metrics').textContent=`Camera: ${s.camera_device} / ${s.camera_status} | Capture: ${fmt(s.capture_fps)} FPS | Stream: ${fmt(s.fps_estimate)} FPS | AI: ${fmt(s.inference_fps)} Hz | Inference: ${fmt(s.inference_latency_ms)} ms | Frame age: ${fmt(s.frame_age_seconds)} s`;
@@ -28,7 +75,7 @@ async function refresh(){try{
  const body=document.getElementById('faces');body.replaceChildren();
  for(const f of s.faces){const tr=document.createElement('tr');for(const v of [f.label+(f.user_code?' ('+f.user_code+')':''),f.similarity==null?'N/A':fmt(f.similarity)+'%',fmt(f.detection_score*100)+'%',`112×112 / ${f.embedding_dimension==null?'failed':f.embedding_dimension+'D'}`,f.status]){const td=document.createElement('td');td.textContent=v;tr.appendChild(td);}body.appendChild(tr);}
  document.getElementById('error').textContent=s.last_error||'';
- }catch(e){document.getElementById('warning').textContent='Mất kết nối HTTP: '+e.message;}
+ }catch(e){document.getElementById('warning').textContent='Mất kết nối HTTP: '+e.message;preview.unavailable('Mất kết nối Edge');}
  setTimeout(refresh,1000);
 }refresh();
 </script></body></html>"""
@@ -49,12 +96,16 @@ _KIOSK_HTML = """<!doctype html>
 #banner.show{transform:none}
 .in{background:#15803dee}.out{background:#1d4ed8ee}.seen{background:#334155ee}.unknown{background:#b45309ee}
 #sub{display:block;font-size:18px;font-weight:500;opacity:.9;margin-top:4px}
+#camwarn{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:80%;padding:20px 28px;border-radius:12px;background:#b45309ee;font-size:26px;font-weight:600;text-align:center}
+#camwarn[hidden]{display:none}
 </style></head><body>
-<img id="video" src="/video_feed" alt="">
+<img id="video" alt="">
+<div id="camwarn">Đang kết nối camera…</div>
 <div id="top"><span id="clock"></span><span id="conn"></span></div>
 <div id="banner"><span id="msg"></span><span id="sub"></span></div>
-<script>
+<script>""" + _PREVIEW_JS + """
 const $=id=>document.getElementById(id);let hideAt=0;
+const preview=monitorPreview($('video'),$('camwarn'));
 function tick(){const d=new Date();$('clock').textContent=d.toLocaleTimeString('vi-VN')+'  '+d.toLocaleDateString('vi-VN');}
 function show(cls,msg,sub){const b=$('banner');b.className='show '+cls;$('msg').textContent=msg;$('sub').textContent=sub||'';hideAt=Date.now()+3000;}
 function pick(faces){
@@ -64,13 +115,18 @@ function pick(faces){
  if(faces.length)return ['unknown','unknown','Không nhận diện được','Vui lòng nhìn thẳng vào camera'];
  return null;}
 async function refresh(){try{
- const r=await fetch('/health',{cache:'no-store'});const s=await r.json();
+ const s=await readHealth();
+ const ready=preview.update(s);
  const pending=s.events_pending?` (${s.events_pending} chờ đồng bộ)`:'';
- $('conn').textContent=s.camera_status!=='streaming'?'⚠ Camera chưa sẵn sàng':(s.server_reachable||s.test_mode?(pending?'Đang đồng bộ'+pending:''):'⚠ Offline — vẫn ghi nhận, sẽ đồng bộ sau'+pending);
- const p=pick(s.faces||[]);
- // Không để "Không nhận diện được"/cooldown đè lên thông báo VÀO/RA vừa hiện.
- if(p&&(p[0]==='sent'||Date.now()>hideAt-2000))show(p[1],p[2],p[3]);
-}catch(e){$('conn').textContent='⚠ Mất kết nối edge';}
+ const conn=s.camera_status!=='streaming'?'⚠ Camera chưa sẵn sàng':(s.server_reachable||s.test_mode?(pending?'Đang đồng bộ'+pending:''):'⚠ Offline — vẫn ghi nhận, sẽ đồng bộ sau'+pending);
+ $('conn').textContent=(s.test_mode?'TEST — Không ghi chấm công':'')+(s.test_mode&&conn?' · ':'')+conn;
+ if(!ready){$('banner').className='';hideAt=0;}  // Video chưa sẵn sàng: không hiện kết quả.
+ else{
+  const p=pick(s.faces||[]);
+  // Không để "Không nhận diện được"/cooldown đè lên thông báo VÀO/RA vừa hiện.
+  if(p&&(p[0]==='sent'||Date.now()>hideAt-2000))show(p[1],p[2],p[3]);
+ }
+}catch(e){$('conn').textContent='⚠ Mất kết nối edge';preview.unavailable('Mất kết nối Edge');$('banner').className='';hideAt=0;}
  if(Date.now()>hideAt)$('banner').className='';
  setTimeout(refresh,300);}
 tick();setInterval(tick,1000);refresh();
