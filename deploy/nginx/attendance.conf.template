@@ -1,7 +1,7 @@
 # Site nginx cho yirlodt-attendance trên nginx dùng chung của server.
 # scripts/deploy.sh in ra lệnh cài file này (thay __DOMAIN__ và __WEB_PORT__ từ .env):
 #   /etc/nginx/sites-available/__DOMAIN__  (symlink vào sites-enabled)
-# HTTPS: sudo certbot --nginx -d __DOMAIN__
+# HTTPS: sudo certbot certonly --webroot -w /var/www/html -d __DOMAIN__ && sudo certbot install --nginx --cert-name __DOMAIN__
 server {
     listen 80;
     listen [::]:80;
@@ -9,6 +9,13 @@ server {
 
     # Ảnh đăng ký khuôn mặt tối đa 10MB (giới hạn của backend).
     client_max_body_size 12m;
+
+    # Xác minh tên miền của Let's Encrypt (certbot --webroot) do nginx tự trả, không đi vào
+    # ứng dụng (SPA trả index.html cho mọi đường dẫn làm certbot báo "reader size limit exceeded").
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/html;
+        default_type text/plain;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:__WEB_PORT__;
