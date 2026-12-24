@@ -178,3 +178,7 @@ vite.config.ts.timestamp-*
 # Runtime state (server)
 server/ai/.venv*/
 server/backend/data/
+
+# Gói triển khai server tạo bởi scripts/make-deploy-bundle.sh
+/yirlodt-attendance/
+/yirlodt-attendance.tar.gz

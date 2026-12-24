@@ -17,6 +17,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+// Chạy sau reverse proxy (nginx của server -> docker): tin X-Forwarded-For từ địa chỉ
+// nội bộ để req.ip là IP thật của thiết bị/người dùng (devices.last_ip).
+app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
