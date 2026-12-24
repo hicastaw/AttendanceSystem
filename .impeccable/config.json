@@ -11,6 +11,33 @@
         ],
         "createdAt": "2026-11-06T10:00:27.350Z",
         "reason": "Claude: canon card intentionally depicts the stock Material admin, whose default face is Roboto"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/assigned.html"
+        ],
+        "createdAt": "2026-12-24T06:44:28.490Z",
+        "reason": "Claude: bản phác thảo của hướng thiết kế KHÔNG được chọn (người dùng chọn canon/Roboto); lưu làm tư liệu, không phải UI phát hành"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/model-pick.html"
+        ],
+        "createdAt": "2026-12-24T06:44:28.643Z",
+        "reason": "Claude: bản phác thảo của hướng thiết kế KHÔNG được chọn (người dùng chọn canon/Roboto); lưu làm tư liệu, không phải UI phát hành"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/challenger-saville.html"
+        ],
+        "createdAt": "2026-12-24T06:44:28.799Z",
+        "reason": "Claude: bản phác thảo của hướng thiết kế KHÔNG được chọn (người dùng chọn canon/Roboto); lưu làm tư liệu, không phải UI phát hành"
       }
     ]
   }
