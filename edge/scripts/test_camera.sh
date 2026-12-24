@@ -24,7 +24,8 @@ def stop(signum, frame):
 signal.signal(signal.SIGTERM, stop)
 camera = Camera(config.CAMERA_DEVICE, config.CAMERA_WIDTH, config.CAMERA_HEIGHT,
                 config.CAMERA_FPS, config.CAMERA_FOURCC, backend=sys.argv[1],
-                camera_index=config.CAMERA_INDEX)
+                camera_index=config.CAMERA_INDEX, rotation=config.CAMERA_ROTATION)
+print(f'CAMERA_ROTATION={camera.rotation}')
 try:
     if not camera.open():
         raise SystemExit('FAIL: không mở được camera')

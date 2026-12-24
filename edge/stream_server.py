@@ -89,6 +89,8 @@ _KIOSK_HTML = """<!doctype html>
 <title>Điểm danh</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:system-ui,sans-serif;cursor:none}
+/* Give Wayland an invisible cursor image even over the MJPEG and banners. */
+html,body,body *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3C/svg%3E") 0 0,none}
 #video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
 #top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:linear-gradient(#000c,#0000);font-size:22px}
 #clock{font-weight:700;font-variant-numeric:tabular-nums}#conn{font-size:15px;opacity:.85}
