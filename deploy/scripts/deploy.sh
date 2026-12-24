@@ -80,7 +80,8 @@ if [ -n "$domain" ]; then
     echo "  sudo cp $(pwd)/nginx/${domain} /etc/nginx/sites-available/${domain}"
     echo "  sudo ln -s /etc/nginx/sites-available/${domain} /etc/nginx/sites-enabled/${domain}"
     echo "  sudo nginx -t && sudo systemctl reload nginx"
-    echo "  sudo certbot --nginx -d ${domain}"
+    echo "  sudo certbot certonly --webroot -w /var/www/html -d ${domain}"
+    echo "  sudo certbot install --nginx --cert-name ${domain} --redirect"
   fi
   echo
   echo "Trên Raspberry Pi đặt: SERVER_BASE_URL=https://${domain}  và EDGE_DEVICE_KEY giống .env ở đây,"
