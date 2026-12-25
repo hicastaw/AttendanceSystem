@@ -25,6 +25,7 @@ import useMemberActions from '../components/useMemberActions.jsx';
 import RangePicker, { presetRange, toQuery } from '../components/RangePicker.jsx';
 import { EmptyState, ErrorAlert, StatCard } from '../components/common.jsx';
 import { FaceStatusChip, SessionStatusChip, UserStatusChip } from '../components/StatusChips.jsx';
+import ActivityCalendar from '../components/ActivityCalendar.jsx';
 import MemberAvatar from '../components/MemberAvatar.jsx';
 import { formatDate, formatDateTime, formatDay, formatDuration, formatHours, formatRelativeDay, formatTime } from '../utils/format.js';
 
@@ -165,6 +166,8 @@ export default function MemberDetail() {
           </Stack>
         </Grid>
       </Grid>
+
+      {member && <ActivityCalendar key={code} code={code} />}
 
       <Paper variant="outlined">
         <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 500, px: 2, pt: 2 }}>Lượt có mặt</Typography>

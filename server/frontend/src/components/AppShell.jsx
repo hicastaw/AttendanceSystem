@@ -16,6 +16,7 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import { useColorScheme, useTheme } from '@mui/material/styles';
 import MenuIcon from '@mui/icons-material/Menu';
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
+import Trophy from '@mui/icons-material/EmojiEventsOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import HistoryIcon from '@mui/icons-material/History';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutline';
@@ -29,6 +30,7 @@ const DRAWER_WIDTH = 240;
 
 export const NAV_ITEMS = [
   { to: '/', label: 'Tổng quan', icon: <DashboardOutlinedIcon /> },
+  { to: '/leaderboard', label: 'Bảng xếp hạng', icon: <Trophy /> },
   { to: '/stats', label: 'Thống kê', icon: <InsightsOutlinedIcon /> },
   { to: '/history', label: 'Lịch sử ra/vào', icon: <HistoryIcon /> },
   { to: '/members', label: 'Thành viên', icon: <PeopleOutlineIcon /> },

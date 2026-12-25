@@ -2,8 +2,10 @@ import express from 'express';
 import db from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { buildSessions, dayRange, loadEvents, todayKey } from '../sessions.js';
+import leaderboard from './leaderboard.js';
 
 const router = express.Router();
+router.use(leaderboard);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseRange(req, res) {

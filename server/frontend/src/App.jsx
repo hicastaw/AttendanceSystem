@@ -3,6 +3,7 @@ import { useAuth } from './auth.jsx';
 import AppShell from './components/AppShell.jsx';
 import Login from './pages/Login.jsx';
 import Overview from './pages/Overview.jsx';
+import Leaderboard from './pages/Leaderboard.jsx';
 import Stats from './pages/Stats.jsx';
 import History from './pages/History.jsx';
 import Members from './pages/Members.jsx';
@@ -19,6 +20,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route path="/" element={<Overview />} />
+        <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/stats" element={<Stats />} />
         <Route path="/history" element={<History />} />
         <Route path="/members" element={<Members />} />
