@@ -48,6 +48,10 @@ CAMERA_FPS = _get_int("CAMERA_FPS", 10)
 CAMERA_FOURCC = os.environ.get("CAMERA_FOURCC", "MJPG")
 CAMERA_BACKEND = os.environ.get("CAMERA_BACKEND", "v4l2").strip().lower()
 CAMERA_INDEX = _get_int("CAMERA_INDEX", 0)
+_rotation = os.environ.get("CAMERA_ROTATION", "0").strip()
+if _rotation not in ("0", "180"):
+    raise ValueError("CAMERA_ROTATION must be 0 or 180")
+CAMERA_ROTATION = int(_rotation)
 
 # --- Xử lý AI ---
 PROCESS_EVERY_N_FRAMES = max(1, _get_int("PROCESS_EVERY_N_FRAMES", 3))

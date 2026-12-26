@@ -119,19 +119,30 @@ def infer_faces(frame, detector, recognizer, decision, known_embeddings, record_
 
 
 def draw_and_publish(state, frame, faces_annotation, jpeg_quality):
+    height, width = frame.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
     for f in faces_annotation:
         x, y, w, h = f["box"]
         color = (0, 200, 0) if f["status"] in ("matched", "sent", "cooldown") else (0, 165, 255)
-        cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
+        cv2.rectangle(frame, (max(1, x), max(1, y)),
+                      (min(width - 2, x + w), min(height - 2, y + h)), color, 2)
         score = f"{f['similarity']:.1f}%" if f["similarity"] is not None else "N/A"
         # OpenCV Hershey không hỗ trợ Unicode; tên đầy đủ xuất qua HTML/health.
         label = f["label"] if f["label"].isascii() else (f.get("user_code") or "Unknown")
         label = unicodedata.normalize("NFKD", label).encode("ascii", "ignore").decode("ascii")
-        cv2.putText(frame, f"{label} {score} [{f['status']}]", (max(0, x), max(15, y - 8)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+        text = f"{label} {score} [{f['status']}]"
+        text_width = cv2.getTextSize(text, font, 0.5, 2)[0][0]
+        scale = 0.5 * min(1.0, max(1, width - 12) / text_width)
+        (tw, th), baseline = cv2.getTextSize(text, font, scale, 2)
+        tx = max(4, min(x, width - tw - 4))
+        ty = min(height - baseline - 4, max(48 + th, y - 8))
+        cv2.putText(frame, text, (tx, ty), font, scale, color, 2)
     latency = f"{state.inference_latency_ms:.1f}ms" if state.inference_latency_ms is not None else "N/A"
-    cv2.putText(frame, f"Stream {state.fps_estimate:.1f} FPS | AI {latency}", (8, 20),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
+    metrics = f"Stream {state.fps_estimate:.1f} FPS | AI {latency}"
+    # Keep stream text between the kiosk clock and connection indicator.
+    metrics_width = cv2.getTextSize(metrics, font, 0.55, 2)[0][0]
+    cv2.putText(frame, metrics, (max(8, (width - metrics_width) // 2), 20),
+                font, 0.55, (255, 255, 255), 2)
     ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality])
     if not ok:
         raise RuntimeError("Không encode được JPEG stream")
@@ -168,7 +179,8 @@ def main(argv=None):
     state = AppState(camera_device=config.CAMERA_DEVICE, test_mode=args.live_test)
     camera = Camera(config.CAMERA_DEVICE, config.CAMERA_WIDTH, config.CAMERA_HEIGHT,
                     config.CAMERA_FPS, config.CAMERA_FOURCC,
-                    backend=args.camera_backend, camera_index=config.CAMERA_INDEX)
+                    backend=args.camera_backend, camera_index=config.CAMERA_INDEX,
+                    rotation=config.CAMERA_ROTATION)
     api_client = ApiClient(config.SERVER_BASE_URL, device_key=config.EDGE_DEVICE_KEY,
                            timeout=config.HTTP_TIMEOUT_SECONDS)
     attendance = not args.live_test

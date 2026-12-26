@@ -20,6 +20,17 @@ class KioskPreview(unittest.TestCase):
   const script=page.split('<script>')[1].split('</script>')[0];
   check(typeof new Function(script)==='function','page JavaScript compiles');
  }
+ const kiosk=PAGES[1].split('<script>')[0];
+ const parsed=new DOMParser().parseFromString(kiosk,'text/html');
+ document.head.append(parsed.querySelector('style'));
+ document.body.append(...parsed.body.children);
+ const img=document.getElementById('video');
+ check(img.clientWidth===innerWidth && img.clientHeight===innerHeight &&
+       getComputedStyle(img).objectFit==='contain','full viewport without cropping');
+ check(['video','top','banner','camwarn'].every(id=>{
+   const cursor=getComputedStyle(document.getElementById(id)).cursor;
+   return cursor.includes('data:image/') && cursor.endsWith('none');
+ }),'transparent kiosk cursor with hidden fallback');
  let now=10000;Date.now=()=>now;
  const handlers={};
  const video={style:{},src:'',addEventListener:(event,fn)=>handlers[event]=fn,
@@ -76,7 +87,7 @@ class KioskPreview(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         self.assertIn('<body>RESULT:', result.stdout, result.stdout[-600:])
         names = json.loads(result.stdout.split('<body>RESULT:', 1)[1].split('</body>', 1)[0])
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 16)
 
 
 if __name__ == '__main__':

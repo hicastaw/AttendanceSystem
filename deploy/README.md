@@ -48,6 +48,7 @@ Cuối cùng script in các lệnh cài site nginx và HTTPS — chạy chúng m
 sudo cp ~/yirlodt-attendance/nginx/<tên miền> /etc/nginx/sites-available/<tên miền>
 sudo ln -s /etc/nginx/sites-available/<tên miền> /etc/nginx/sites-enabled/<tên miền>
 sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d <tên miền>
 sudo certbot certonly --webroot -w /var/www/html -d <tên miền>
 sudo certbot install --nginx --cert-name <tên miền> --redirect
 ```
