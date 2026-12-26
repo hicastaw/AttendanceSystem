@@ -66,7 +66,9 @@ class KioskPreview(unittest.TestCase):
             checks = checks.replace('PAGES', json.dumps([_INDEX_HTML, _KIOSK_HTML], ensure_ascii=False)).replace('</script>', '<\\/script>')
             page.write_text('<!doctype html><body><script>' + _PREVIEW_JS + checks + '</script>', encoding='utf-8')
             result = subprocess.run([
-                shutil.which('chromium'), '--headless', '--disable-gpu',
+                # --no-sandbox: runner Ubuntu 24.04 (CI) chặn user namespace nên sandbox
+                # của Chromium dừng ở ZygoteHostImpl::Init; trang test là file cục bộ.
+                shutil.which('chromium'), '--headless', '--disable-gpu', '--no-sandbox',
                 '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
                 '--user-data-dir=' + str(Path(temporary) / 'profile'),
                 '--dump-dom', page.as_uri(),
