@@ -48,6 +48,9 @@ echo "OK"
 
 echo
 echo "== [4/5] Build và khởi động container =="
+# Deploy tay: build image ngay trên server, gắn tag "local" (CI dùng tag commit sha).
+export IMAGE_TAG=local
+if grep -q '^IMAGE_TAG=' .env; then sed -i 's|^IMAGE_TAG=.*|IMAGE_TAG=local|' .env; else printf '\nIMAGE_TAG=local\n' >> .env; fi
 docker compose up -d --build --remove-orphans
 
 echo

@@ -6,7 +6,10 @@
 # Không mở cổng nào ra internet: web chỉ nghe ở 127.0.0.1 để nginx của server chuyển
 # tên miền vào; ai chỉ chạy trong mạng nội bộ Docker (AI service không có xác thực).
 #
-# Cách chạy: xem README.md (bash scripts/deploy.sh).
+# Image: CI (GitHub Actions) build và đẩy lên GHCR, server chỉ pull theo IMAGE_TAG
+# (scripts/ci-deploy.sh). Vẫn giữ "build" để deploy tay bằng scripts/deploy.sh khi cần.
+#
+# Cách chạy: xem README.md.
 
 name: yirlodt-attendance
 
@@ -20,6 +23,7 @@ x-limits: &logging
 
 services:
   web:
+    image: ${IMAGE_REPO:-ghcr.io/hicastaw/attendancesystem}/web:${IMAGE_TAG:-local}
     build:
       context: ./server
       dockerfile: Dockerfile
@@ -41,6 +45,7 @@ services:
         condition: service_healthy
 
   ai:
+    image: ${IMAGE_REPO:-ghcr.io/hicastaw/attendancesystem}/ai:${IMAGE_TAG:-local}
     build:
       context: ./server/ai
     restart: unless-stopped

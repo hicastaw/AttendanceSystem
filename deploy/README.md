@@ -68,11 +68,30 @@ trên Pi trả `{"status":"ok",...}`; trang quản trị hiện thiết bị **o
 
 ## Cập nhật phiên bản mới
 
-Trên máy phát triển chạy lại `make-deploy-bundle.sh` và đẩy lên giống lần đầu (lệnh `tar`
-ghi đè code, **không đụng** `.env`, `backups/`). Trên server: `bash scripts/deploy.sh`.
-Dữ liệu nằm trong Docker volume nên không mất khi build lại. Site nginx không cần sửa lại.
+### Tự động (CI/CD) — cách mặc định
 
-Phiên bản đang chạy: `cat VERSION`.
+Merge PR vào `main` là xong. Workflow `.github/workflows/ci-cd.yml`:
+
+1. Test backend, build frontend, test edge (chạy cả trên mọi PR — PR chỉ merge được khi xanh).
+2. Build image `web`, `ai` và đẩy lên `ghcr.io/hicastaw/attendancesystem/{web,ai}:<commit sha>`.
+3. SSH vào server bằng khoá riêng của CI, chạy `scripts/ci-deploy.sh deploy <sha>`: pull image,
+   khởi động lại, chờ healthy. Bản mới lỗi thì **tự quay lại bản trước**.
+
+- Khoá SSH của CI bị ép chỉ chạy `scripts/ci-deploy.sh` (`restrict,command=` trong
+  `~/.ssh/authorized_keys`, dòng có chú thích `github-actions-deploy@yirlodt-attendance`).
+- Secret nằm trong environment `production` của repo (chỉ nhánh `main` dùng được):
+  `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`, `DEPLOY_USER`.
+- Quay lại bản cũ: tab **Actions** → mở lượt chạy của commit muốn quay về → **Re-run jobs** → `deploy`.
+- `.env`, dữ liệu, nginx không bị đụng tới. Phiên bản đang chạy: `IMAGE_TAG` trong `.env`, `cat VERSION`.
+
+CI chỉ cập nhật **image**. Khi sửa `docker-compose.yml` hoặc `scripts/` trong `deploy/`, chép
+các file đó lên server một lần (bằng cách tay bên dưới hoặc `scp`).
+
+### Tay (dự phòng)
+
+Trên máy phát triển chạy lại `make-deploy-bundle.sh` và đẩy lên giống lần đầu (lệnh `tar`
+ghi đè code, **không đụng** `.env`, `backups/`). Trên server: `bash scripts/deploy.sh` — build
+ngay trên server, gắn tag `local`. Dữ liệu nằm trong Docker volume nên không mất.
 
 ## Vận hành
 
