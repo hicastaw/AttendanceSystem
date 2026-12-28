@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Chip, Grid, Skeleton, Stack, Typography } from '@mui/material';
+import { Alert, Button, Box, Chip, Grid, Skeleton, Stack, Typography } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import { apiGet } from '../api/client.js';
 import useApi from '../hooks/useApi.js';
+import { FaceRegisterDialog } from '../components/MemberDialogs.jsx';
 import ActivityCalendar from '../components/ActivityCalendar.jsx';
 import MemberRange from '../components/MemberRange.jsx';
 import MemberAvatar from '../components/MemberAvatar.jsx';
@@ -69,6 +70,8 @@ function Activity({ range, missingOnly, toggle }) {
 }
 
 export default function Profile() {
+  const [registering, setRegistering] = useState(false);
+  const [saved, setSaved] = useState(false);
   const profile = useOutletContext();
   const account = profile.data?.data.account;
   const [params, setParams] = useSearchParams();
@@ -87,10 +90,23 @@ export default function Profile() {
         {account.user_code && <Typography color="text.secondary">Mã thành viên · {account.user_code}</Typography>}
       </Box>
     </Stack>
-    {account.user_code ? <>
+    {saved && <Alert severity="success" onClose={() => setSaved(false)}>
+      Đã đăng ký. Thiết bị điểm danh sẽ nhận mẫu ở lần đồng bộ tiếp theo.
+    </Alert>}
+    {account.enrollment === 'registered' ? <Chip color="success" variant="outlined" sx={{ alignSelf: 'start' }} label="Đã đăng ký khuôn mặt" />
+      : account.enrollment === 'blocked' ? <Alert severity="warning">Hồ sơ đang bị khóa hoặc cần kiểm tra liên kết. Vui lòng liên hệ quản trị viên.</Alert>
+      : !saved && <Stack direction={{ xs: 'column', sm: 'row' }} gap={2} alignItems={{ sm: 'center' }}>
+          <Typography sx={{ flexGrow: 1 }} color="text.secondary">
+            {account.user_code ? 'Bạn chưa đăng ký khuôn mặt.' : 'Hồ sơ điểm danh sẽ được tạo khi bạn lưu khuôn mặt thành công.'}
+          </Typography>
+          <Button variant="contained" onClick={() => setRegistering(true)}>Đăng ký khuôn mặt</Button>
+        </Stack>}
+    <FaceRegisterDialog self open={registering} member={{ ...account, full_name: name }}
+      onClose={() => setRegistering(false)} onSaved={() => { setRegistering(false); setSaved(true); profile.reload(true); }} />
+    {account.user_code && <>
       <MemberRange personal value={range} onChange={setValue} />
       <Activity key={account.user_code + query.from + query.to} range={range}
         missingOnly={missingOnly} toggle={() => setParams(missingOnly ? {} : { missing: '1' }, { replace: true })} />
-    </> : <Alert severity="info">Chưa có hồ sơ điểm danh phù hợp. Dữ liệu sẽ tự hiện khi hồ sơ hoạt động có cùng email với tài khoản.</Alert>}
+    </>}
   </Stack>;
 }

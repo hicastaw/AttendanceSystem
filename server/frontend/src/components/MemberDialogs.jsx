@@ -85,9 +85,11 @@ export function MemberFormDialog({ open, member, onClose, onSaved }) {
 
 const FACE_TIPS = 'Nhìn thẳng vào camera, đủ sáng, không đeo khẩu trang; chỉ một khuôn mặt trong khung.';
 
-export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
+export function FaceRegisterDialog({ open, member, onClose, onSaved, self = false }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const generation = useRef(0);
+  const [opening, setOpening] = useState(false);
   const fileRef = useRef(null);
   const [cameraOn, setCameraOn] = useState(false);
   const [blob, setBlob] = useState(null);
@@ -96,6 +98,8 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
 
   const stopCamera = () => {
+    generation.current++;
+    setOpening(false);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setCameraOn(false);
@@ -113,15 +117,26 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
 
+  useEffect(() => {
+    if (cameraOn && videoRef.current) videoRef.current.srcObject = streamRef.current;
+  }, [cameraOn]);
+
   async function startCamera() {
+    const attempt = ++generation.current;
+    setOpening(true);
     setError('');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } });
+      if (attempt !== generation.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraOn(true);
-      requestAnimationFrame(() => { if (videoRef.current) videoRef.current.srcObject = stream; });
     } catch (err) {
-      setError(`Không mở được camera của máy tính (${err.message}). Có thể tải ảnh lên thay thế.`);
+      if (attempt === generation.current) setError(self ? 'Không mở được camera. Hãy cấp quyền camera cho trình duyệt rồi thử lại.' : err.message);
+    } finally {
+      if (attempt === generation.current) setOpening(false);
     }
   }
 
@@ -133,6 +148,7 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
 
   function capture() {
     const video = videoRef.current;
+    if (!video?.videoWidth) return setError('Camera đang khởi động. Vui lòng đợi.');
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -147,7 +163,7 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
     try {
       const body = new FormData();
       body.append('face_image', blob, 'face.jpg');
-      await api(`/users/${member.user_code}/face`, { method: 'POST', body });
+      await api(self ? '/me/face' : `/users/${member.user_code}/face`, { method: 'POST', body });
       onSaved(member.user_code);
     } catch (err) {
       setError(err.message);
@@ -157,31 +173,37 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>Đăng ký khuôn mặt · {member?.full_name}</DialogTitle>
       <DialogContent>
+        {self && <Box sx={{ mb: 2, overflowWrap: 'anywhere' }}>
+          <Typography>{member.email}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Khi lưu, bạn đồng ý dùng khuôn mặt để điểm danh. Hệ thống lưu mẫu nhận diện và tự đồng bộ tới thiết bị. Muốn thay mẫu, hãy liên hệ quản trị viên.
+          </Typography>
+        </Box>}
         <DialogContentText sx={{ mb: 2 }}>{FACE_TIPS}</DialogContentText>
         <Box
           sx={{
-            height: 380, width: '100%', bgcolor: 'action.hover', borderRadius: 1, overflow: 'hidden',
+            height: self ? 'min(36vh, 340px)' : 380, width: '100%', bgcolor: 'action.hover', borderRadius: 1, overflow: 'hidden',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}
         >
           {cameraOn && <video ref={videoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
           {!cameraOn && preview && <img src={preview} alt="Ảnh khuôn mặt sẽ đăng ký" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
           {!cameraOn && !preview && (
-            <Typography variant="body2" color="text.secondary">Bật camera hoặc tải ảnh lên để xem trước</Typography>
+            <Typography variant="body2" color="text.secondary">{self ? 'Bật camera để chụp ảnh của bạn' : 'Bật camera hoặc tải ảnh lên để xem trước'}</Typography>
           )}
         </Box>
         <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
           {cameraOn ? (
             <Button variant="contained" startIcon={<PhotoCameraOutlinedIcon />} onClick={capture}>Chụp ảnh</Button>
           ) : (
-            <Button variant="outlined" startIcon={<VideocamOutlinedIcon />} onClick={startCamera}>
+            <Button variant="outlined" startIcon={<VideocamOutlinedIcon />} disabled={opening || saving} onClick={startCamera}>
               {preview ? 'Chụp lại' : 'Bật camera'}
             </Button>
           )}
-          <Button variant="outlined" startIcon={<UploadFileOutlinedIcon />} onClick={() => fileRef.current?.click()}>
+          {!self && <><Button variant="outlined" startIcon={<UploadFileOutlinedIcon />} onClick={() => fileRef.current?.click()}>
             Tải ảnh lên
           </Button>
           <input
@@ -190,16 +212,16 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved }) {
             accept="image/jpeg,image/png,image/webp"
             hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) { stopCamera(); setImage(f); } e.target.value = ''; }}
-          />
+          /></>}
         </Stack>
         {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose}>Huỷ</Button>
+        <Button disabled={saving} onClick={onClose}>Huỷ</Button>
         <Button
           variant="contained"
           onClick={save}
-          disabled={!blob || saving || cameraOn}
+          disabled={!blob || saving || cameraOn || opening}
           startIcon={saving ? <CircularProgress size={18} color="inherit" /> : null}
         >
           {saving ? 'Đang kiểm tra ảnh…' : 'Lưu khuôn mặt'}

@@ -72,6 +72,10 @@ def validate_face(face_image: UploadFile = File(...)):
             "error_code": "NO_FACE_DETECTED",
         }
 
+    if len(faces) > 1:
+        return {"is_valid": False, "message": "Chỉ để một người trong khung hình.",
+                "error_code": "MULTIPLE_FACES"}
+
     face = faces[0]
     if float(face[-1]) < 0.80:
         return {
