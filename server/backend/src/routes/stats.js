@@ -1,6 +1,6 @@
 import express from 'express';
 import db from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { buildSessions, dayRange, loadEvents, todayKey } from '../sessions.js';
 import leaderboard from './leaderboard.js';
 
@@ -20,7 +20,9 @@ function parseRange(req, res) {
 }
 
 // GET /api/stats?from&to[&user_code] — tổng hợp có mặt: theo từng thành viên và theo ngày.
-router.get('/stats', requireAdmin, (req, res) => {
+router.get('/stats', requireSession, (req, res) => {
+  if (req.session.role === 'member' && req.query.user_code !== undefined)
+    return res.status(403).json({ message: 'Chỉ xem được thống kê chung.' });
   const range = parseRange(req, res);
   if (!range) return;
   const userCode = req.query.user_code;
@@ -83,7 +85,7 @@ router.get('/stats', requireAdmin, (req, res) => {
         check_ins: events.filter((e) => e.event_type === 'check_in').length,
         missing_out: members.reduce((sum, m) => sum + m.missing_out, 0),
       },
-      members,
+      ...(req.session.role === 'admin' ? { members } : {}),
       daily: [...daily.values()].map(({ people, ...row }) => ({ ...row, people: people.size })),
     },
   });
@@ -99,7 +101,7 @@ router.get('/sessions', requireAdmin, (req, res) => {
 });
 
 // GET /api/presence — ai đang ở lab + số người có mặt theo từng giờ hôm nay.
-router.get('/presence', requireAdmin, (req, res) => {
+router.get('/presence', requireSession, (req, res) => {
   const now = new Date();
   const today = todayKey(now);
   const sessions = buildSessions(loadEvents({ from: today, to: today }), now);
@@ -126,7 +128,7 @@ router.get('/presence', requireAdmin, (req, res) => {
     status: 'success',
     data: {
       date: today,
-      present,
+      ...(req.session.role === 'admin' ? { present } : { count: present.length }),
       hourly,
       check_ins_today: sessions.filter((s) => s.check_in).length,
       missing_out_yesterday: buildSessions(loadEvents({

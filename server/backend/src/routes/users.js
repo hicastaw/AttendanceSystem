@@ -2,7 +2,7 @@ import express from 'express';
 import axios from 'axios';
 import FormData from 'form-data';
 import db, { getCurrentPipeline } from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { uploadMemory } from '../upload.js';
 
 const router = express.Router();
@@ -36,7 +36,11 @@ function withFaceStatus(rows) {
 }
 
 // GET /api/users — danh sách người dùng + tình trạng khuôn mặt + lần cuối có mặt
-router.get('/', requireAdmin, (req, res) => {
+router.get('/', requireSession, (req, res) => {
+  if (req.session.role === 'member') {
+    const data = db.prepare("SELECT user_code, full_name FROM users WHERE status='active' ORDER BY user_code").all();
+    return res.json({ status: 'success', data });
+  }
   res.json({ status: 'success', data: withFaceStatus(selectUsers('').all()) });
 });
 

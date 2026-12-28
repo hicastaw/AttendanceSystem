@@ -1,6 +1,6 @@
 import express from 'express';
 import db from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { buildSessions, dayRange, loadEvents, todayKey } from '../sessions.js';
 
 const router = express.Router();
@@ -66,9 +66,19 @@ function rank(users, sessions) {
   });
 }
 
-router.get('/leaderboard', requireAdmin, (req, res) => {
-  const { from, to, preset } = req.query;
+router.get('/leaderboard', requireSession, (req, res) => {
+  const { preset } = req.query;
+  let { from, to } = req.query;
   const now = new Date();
+  if (req.session.role === 'member') {
+    const today = todayKey(now);
+    const start = preset === 'month' ? today.slice(0, 8) + '01'
+      : preset === 'week' ? shift(today, -((new Date(today).getUTCDay() + 6) % 7)) : null;
+    if (!start || (from !== undefined && from !== start) || (to !== undefined && to !== today))
+      return res.status(403).json({ message: 'Chỉ xem được bảng xếp hạng tuần và tháng hiện tại.' });
+    from = start;
+    to = today;
+  }
   const previous =
     valid(from) &&
     valid(to) &&
@@ -90,7 +100,9 @@ router.get('/leaderboard', requireAdmin, (req, res) => {
     sessions.filter((s) => s.day >= from),
   ).map((row) => {
     const previous_rank = before.get(row.user_code);
-    return { ...row, previous_rank, delta: previous_rank && row.rank ? previous_rank - row.rank : null };
+    const { user_code, full_name, rank, seconds, days, average } = row;
+    const visible = req.session.role === 'admin' ? row : { user_code, full_name, rank, seconds, days, average };
+    return { ...visible, previous_rank, delta: previous_rank && row.rank ? previous_rank - row.rank : null };
   });
   res.json({ status: 'success', data: { from, to, previous, members } });
 });

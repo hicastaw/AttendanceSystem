@@ -19,7 +19,7 @@ export function presetRange(key) {
 export const toQuery = (range) => ({ from: range.from.format('YYYY-MM-DD'), to: range.to.format('YYYY-MM-DD') });
 
 // Khoảng thời gian: chọn nhanh (Hôm nay / Tuần / Tháng / 30 ngày) hoặc tự chọn Từ ngày – Đến ngày.
-export default function RangePicker({ value, onChange, presets = Object.keys(PRESETS) }) {
+export default function RangePicker({ value, onChange, allowCustom = true, presets = Object.keys(PRESETS) }) {
   return (
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
       <ToggleButtonGroup
@@ -31,7 +31,7 @@ export default function RangePicker({ value, onChange, presets = Object.keys(PRE
       >
         {presets.map((key) => <ToggleButton key={key} value={key}>{PRESETS[key].label}</ToggleButton>)}
       </ToggleButtonGroup>
-      <Stack direction="row" spacing={1.5}>
+      {allowCustom && <Stack direction="row" spacing={1.5}>
         <DatePicker
           label="Từ ngày"
           value={value.from}
@@ -47,7 +47,7 @@ export default function RangePicker({ value, onChange, presets = Object.keys(PRE
           onChange={(d) => d?.isValid() && onChange({ preset: null, from: value.from, to: d })}
           slotProps={{ textField: { size: 'small', sx: { width: 160 } } }}
         />
-      </Stack>
+      </Stack>}
     </Stack>
   );
 }

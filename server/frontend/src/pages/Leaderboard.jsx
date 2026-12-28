@@ -33,6 +33,8 @@ import MemberAvatar from '../components/MemberAvatar.jsx';
 import RangePicker, { presetRange, toQuery } from '../components/RangePicker.jsx';
 import { formatDate, formatDuration } from '../utils/format.js';
 
+import { useAuth } from '../auth.jsx';
+
 const memberPath = (row) => '/members/' + encodeURIComponent(row.user_code);
 const interval = (range) => formatDate(range.from) + ' – ' + formatDate(range.to);
 const normalize = (text) =>
@@ -44,6 +46,7 @@ const normalize = (text) =>
 const presets = ['today', 'week', 'month', 'last30'];
 
 function Podium({ leaders, range }) {
+  const { isAdmin } = useAuth();
   const colors = ['#ffda78', '#c9e5ff', '#ffbfa0'];
   return (
     <Box
@@ -85,9 +88,9 @@ function Podium({ leaders, range }) {
           const color = colors[row.rank - 1];
           return (
             <Box
-              component={RouterLink}
+              component={isAdmin ? RouterLink : 'div'}
               key={row.user_code}
-              to={memberPath(row)}
+              to={isAdmin ? memberPath(row) : undefined}
               sx={{
                 order: leaders.length === 3 ? [1, 0, 2][index] : index,
                 flex: '1 1 0',
@@ -96,7 +99,7 @@ function Podium({ leaders, range }) {
                 color: 'inherit',
                 textDecoration: 'none',
                 minWidth: 0,
-                '&:hover .name': { textDecoration: 'underline' },
+                '&:hover .name': { textDecoration: isAdmin ? 'underline' : 'none' },
               }}
             >
               <Box
@@ -190,11 +193,12 @@ function Movement({ row }) {
 }
 
 function Rankings({ query }) {
+  const { isAdmin } = useAuth();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(10);
   const [missing, setMissing] = useState(false);
-  const { data, loading, error, reload } = useApi(() => apiGet('/leaderboard', query), [], {
+  const { data, loading, error, reload } = useApi(() => apiGet('/leaderboard', isAdmin ? query : { preset: query.preset }), [], {
     intervalMs: 60000,
   });
   if (error) return <ErrorAlert message={error} onRetry={reload} />;
@@ -211,7 +215,7 @@ function Rankings({ query }) {
   return (
     <>
       {ranked.length ? (
-        <Podium leaders={ranked.slice(0, 3)} range={query} />
+        <Podium leaders={ranked.slice(0, 3)} range={data.data} />
       ) : (
         <Card>
           <EmptyState
@@ -235,7 +239,7 @@ function Rankings({ query }) {
               So với {interval(previous)}
             </Typography>
           </Box>
-          <Chip
+          {isAdmin && <Chip
             label={'Thiếu lượt ra · ' + members.reduce((n, m) => n + m.missing, 0)}
             color={missing ? 'warning' : 'default'}
             variant={missing ? 'filled' : 'outlined'}
@@ -245,7 +249,7 @@ function Rankings({ query }) {
               setMissing(!missing);
               setPage(0);
             }}
-          />
+          />}
           <TextField
             size="small"
             placeholder="Tìm tên hoặc mã"
@@ -301,7 +305,7 @@ function Rankings({ query }) {
                 },
                 '& td:nth-of-type(1)': { display: 'none' },
                 '& td:nth-of-type(2)': { gridColumn: '1 / 3', overflowWrap: 'anywhere' },
-                '& td:nth-of-type(8)': {
+                '& td:last-of-type': {
                   gridRow: 1,
                   gridColumn: 3,
                   textAlign: 'center',
@@ -323,7 +327,7 @@ function Rankings({ query }) {
               <TableRow>
                 <TableCell align="center">Hạng</TableCell>
                 <TableCell>Thành viên</TableCell>
-                {['Giờ hợp lệ', 'Số ngày', 'TB/ngày', 'Thiếu ra', 'Hoàn thành', 'Thay đổi'].map((label) => (
+                {['Giờ hợp lệ', 'Số ngày', 'TB/ngày', ...(isAdmin ? ['Thiếu ra', 'Hoàn thành'] : []), 'Thay đổi'].map((label) => (
                   <TableCell align={label === 'Thay đổi' ? 'center' : 'right'} key={label}>
                     {label}
                   </TableCell>
@@ -343,7 +347,7 @@ function Rankings({ query }) {
                       </Box>
                       <MemberAvatar name={m.full_name} />
                       <Box>
-                        <Link
+                        {isAdmin ? <Link
                           component={RouterLink}
                           to={memberPath(m)}
                           fontWeight={500}
@@ -351,7 +355,7 @@ function Rankings({ query }) {
                           underline="hover"
                         >
                           {m.full_name}
-                        </Link>
+                        </Link> : <Typography fontWeight={500}>{m.full_name}</Typography>}
                         <Typography display="block" variant="caption" color="text.secondary">
                           {m.user_code}
                           {m.ongoing ? ' · Đang ở Lab' : ''}
@@ -372,7 +376,7 @@ function Rankings({ query }) {
                   <TableCell data-label="TB/ngày" align="right">
                     {m.days ? formatDuration(m.average) : '—'}
                   </TableCell>
-                  <TableCell
+                  {isAdmin && <><TableCell
                     data-label="Thiếu ra"
                     align="right"
                     sx={{ color: m.missing ? 'warning.main' : 'text.secondary' }}
@@ -383,7 +387,7 @@ function Rankings({ query }) {
                     <Tooltip title={m.complete + ' lượt đủ · ' + m.missing + ' lượt thiếu ra'}>
                       <span>{m.completion === null ? '—' : m.completion + '%'}</span>
                     </Tooltip>
-                  </TableCell>
+                  </TableCell></>}
                   <TableCell align="center">
                     <Movement row={m} />
                   </TableCell>
@@ -431,7 +435,8 @@ export default function Leaderboard() {
     const timer = setInterval(() => setDay(dayjs().format('YYYY-MM-DD')), 60000);
     return () => clearInterval(timer);
   }, []);
-  const preset = params.get('preset') || 'week';
+  const { isAdmin } = useAuth();
+  const preset = !isAdmin ? (params.get('preset') === 'month' ? 'month' : 'week') : params.get('preset') || 'week';
   const from = dayjs(params.get('from')),
     to = dayjs(params.get('to'));
   const range =
@@ -443,7 +448,8 @@ export default function Leaderboard() {
     <Stack spacing={2}>
       <RangePicker
         value={range}
-        presets={presets}
+        presets={isAdmin ? presets : ['week', 'month']}
+        allowCustom={isAdmin}
         onChange={(r) =>
           setParams(r.preset ? { preset: r.preset } : { preset: 'custom', ...toQuery(r) }, { replace: true })
         }
@@ -460,9 +466,8 @@ export default function Leaderboard() {
         <Collapse in={help}>
           <Typography variant="body2" sx={{ pt: 1, maxWidth: 850 }}>
             Xếp theo tổng thời gian hợp lệ đến từng giây. Bằng giờ thì đồng hạng. Số ngày và trung bình chỉ
-            tính ngày có phiên hợp lệ. Tỷ lệ hoàn thành là số phiên đủ chia cho tổng số phiên đủ và thiếu Ra.
-            Phiên đang mở không tính vào tỷ lệ. Tuần và tháng so với cùng giai đoạn kỳ trước. Khoảng tự chọn
-            so với số ngày tương đương liền trước.
+            tính ngày có phiên hợp lệ. Tuần và tháng so với cùng giai đoạn kỳ trước.
+            {isAdmin && ' Tỷ lệ hoàn thành tính trên phiên đủ và thiếu Ra, bỏ qua phiên đang mở. Khoảng tự chọn so với số ngày tương đương liền trước.'}
           </Typography>
         </Collapse>
       </Box>

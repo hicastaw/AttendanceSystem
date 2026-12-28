@@ -23,6 +23,8 @@ import { EventTypeChip } from '../components/StatusChips.jsx';
 import MemberAvatar from '../components/MemberAvatar.jsx';
 import { formatDuration, formatPercent, formatRelativeDay, formatTime } from '../utils/format.js';
 
+import { useAuth } from '../auth.jsx';
+
 const REFRESH_MS = 30000;
 
 // Đồng hồ cập nhật mỗi 30 giây để cột "Đã ở" tự tăng.
@@ -114,6 +116,27 @@ function PresentTable({ present, loading, now }) {
 }
 
 export default function Overview() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <AdminOverview /> : <MemberOverview />;
+}
+
+function MemberOverview() {
+  const { data, loading, error, reload } = useApi(() => apiGet('/presence'), [], { intervalMs: REFRESH_MS });
+  const p = data?.data;
+  return <Stack spacing={3}>
+    <ErrorAlert message={error} onRetry={reload} />
+    <Grid container spacing={2}>
+      <Grid size={{ xs: 12, sm: 4 }}><StatCard label="Đang ở lab" value={p?.count ?? 0} color="success.main" loading={loading} /></Grid>
+      <Grid size={{ xs: 12, sm: 4 }}><StatCard label="Lượt vào hôm nay" value={p?.check_ins_today ?? 0} loading={loading} /></Grid>
+      <Grid size={{ xs: 12, sm: 4 }}><StatCard label="Thiếu lượt ra hôm qua" value={p?.missing_out_yesterday ?? 0} loading={loading} /></Grid>
+    </Grid>
+    <SectionCard title="Số người có mặt theo giờ hôm nay">
+      <HourlyChart hourly={p?.hourly || []} loading={loading} />
+    </SectionCard>
+  </Stack>;
+}
+
+function AdminOverview() {
   const now = useNow();
   const presence = useApi(() => apiGet('/presence'), [], { intervalMs: REFRESH_MS });
   const users = useApi(() => apiGet('/users'));

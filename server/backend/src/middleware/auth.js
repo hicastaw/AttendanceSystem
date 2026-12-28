@@ -1,27 +1,48 @@
 import crypto from 'crypto';
 
-// Auth tối giản cho PoC: 1 mật khẩu admin duy nhất (ADMIN_PASSWORD), không có
-// bảng user/role phức tạp, không JWT. Token là chuỗi ngẫu nhiên lưu trong RAM —
-// restart server là mọi phiên đăng nhập bị huỷ (chấp nhận được cho PoC).
-const activeTokens = new Set();
+const sessions = new Map();
+function issue(role, email) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { role, email, expires: Date.now() + 8 * 3600_000 });
+  return token;
+}
+setInterval(() => {
+  for (const [token, session] of sessions)
+    if (session.expires <= Date.now()) sessions.delete(token);
+}, 60000).unref();
+
+export const memberSession = (email) => issue('member', email);
+export function revoke(email) {
+  for (const [token, session] of sessions)
+    if (session.email === email) sessions.delete(token);
+}
+export const logout = (token) => sessions.delete(token);
 
 export function login(password) {
   const expected = process.env.ADMIN_PASSWORD || '';
   if (!expected || password !== expected) {
     return null;
   }
-  const token = crypto.randomBytes(24).toString('hex');
-  activeTokens.add(token);
-  return token;
+  return issue('admin');
+}
+
+export function requireSession(req, res, next) {
+  const header = req.header('authorization') || '';
+  const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+  const session = sessions.get(token);
+  if (!session || session.expires <= Date.now()) {
+    return res.status(401).json({ status: 'error', message: 'Vui lòng đăng nhập.' });
+  }
+  req.session = session;
+  req.token = token;
+  next();
 }
 
 export function requireAdmin(req, res, next) {
-  const header = req.header('authorization') || '';
-  const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
-  if (!token || !activeTokens.has(token)) {
-    return res.status(401).json({ status: 'error', message: 'Vui lòng đăng nhập.' });
-  }
-  next();
+  requireSession(req, res, () => {
+    if (req.session.role !== 'admin') return res.status(403).json({ message: 'Chỉ dành cho quản trị viên.' });
+    next();
+  });
 }
 
 // Thiết bị biên không đăng nhập như admin — dùng 1 device key tĩnh chia sẻ trước,

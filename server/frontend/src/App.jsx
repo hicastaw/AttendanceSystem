@@ -9,12 +9,16 @@ import History from './pages/History.jsx';
 import Members from './pages/Members.jsx';
 import MemberDetail from './pages/MemberDetail.jsx';
 
+import Accounts from './pages/Accounts.jsx';
+import Directory from './pages/Directory.jsx';
+
 function RequireAuth({ children }) {
   const { isLoggedIn } = useAuth();
   return isLoggedIn ? children : <Navigate to="/login" replace />;
 }
 
 export default function App() {
+  const { isAdmin } = useAuth();
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -22,9 +26,10 @@ export default function App() {
         <Route path="/" element={<Overview />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
         <Route path="/stats" element={<Stats />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/members" element={<Members />} />
-        <Route path="/members/:code" element={<MemberDetail />} />
+        {isAdmin && <Route path="/history" element={<History />} />}
+        {isAdmin && <Route path="/accounts" element={<Accounts />} />}
+        <Route path="/members" element={isAdmin ? <Members /> : <Directory />} />
+        {isAdmin && <Route path="/members/:code" element={<MemberDetail />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
