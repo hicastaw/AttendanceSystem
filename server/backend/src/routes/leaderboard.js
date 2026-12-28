@@ -1,4 +1,5 @@
 import express from 'express';
+import { enroll, enrollmentStatus } from '../self-enrollment.js';
 import db from '../db.js';
 import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { buildSessions, dayRange, loadEvents, todayKey } from '../sessions.js';
@@ -139,9 +140,12 @@ function ownAccount(req, res, next) {
     FROM viewer_accounts a LEFT JOIN users u ON a.user_id=u.user_id AND u.status='active'
     WHERE a.email=? AND a.enabled=1 AND a.must_change=0`).get(req.session.email);
   if (!account) return res.sendStatus(401);
+  account.enrollment = enrollmentStatus(account.email);
   req.account = account;
   next();
 }
+
+router.post('/me/face', requireSession, ownAccount, enroll);
 
 router.get('/me/activity', requireSession, ownAccount, (req, res) => {
   if (!req.account.user_code) return res.status(404).json({ message: 'Chưa liên kết hồ sơ.' });
