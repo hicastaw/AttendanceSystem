@@ -75,7 +75,7 @@ export default function Stats() {
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard label="Người có mặt" value={stats?.summary.people_present ?? 0} caption={isAdmin ? `trên ${members.length} thành viên` : "trong kỳ đã chọn"} loading={loading} />
+          <StatCard label="Số người từng có mặt" value={stats?.summary.people_present ?? 0} caption={isAdmin ? `trên ${members.length} thành viên` : "mỗi người tính một lần trong kỳ"} loading={loading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard label="Tổng giờ có mặt" value={formatHours(stats?.summary.total_seconds)} caption="gồm lượt đang ở lab tới hiện tại; không tính lượt thiếu ra" loading={loading} />

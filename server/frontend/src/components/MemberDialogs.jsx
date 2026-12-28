@@ -46,7 +46,7 @@ export function MemberFormDialog({ open, member, onClose, onSaved }) {
       }
       onSaved(editing ? member.user_code : form.user_code.trim().toUpperCase());
     } catch (err) {
-      setError(err.status === 409 ? `Mã ${form.user_code.trim().toUpperCase()} đã được dùng cho thành viên khác.` : err.message);
+      setError(err.message);
     } finally {
       setSaving(false);
     }
@@ -67,7 +67,7 @@ export function MemberFormDialog({ open, member, onClose, onSaved }) {
             helperText={editing ? 'Mã không đổi được sau khi tạo.' : 'Ví dụ NV001 — tự viết hoa.'}
           />
           <TextField label="Họ tên" value={form.full_name} onChange={update('full_name')} required autoFocus={editing} />
-          <TextField label="Email" type="email" value={form.email} onChange={update('email')} helperText="Không bắt buộc" />
+          <TextField label="Email" type="email" value={form.email} onChange={update('email')} helperText="Nhập email của tài khoản đã cấp để tự liên kết trang cá nhân." />
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>

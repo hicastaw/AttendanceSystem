@@ -35,7 +35,7 @@ export function AuthProvider({ children }) {
     ? <Alert severity="error" action={<Button onClick={clear}>Đăng nhập lại</Button>}>{error}</Alert>
     : <LinearProgress />;
   return (
-    <AuthContext.Provider value={{ isAdmin: role === 'admin', isLoggedIn: Boolean(role), login, logout }}>
+    <AuthContext.Provider value={{ pending: role === 'pending', isAdmin: role === 'admin', isLoggedIn: Boolean(role), login, logout }}>
       {children}
     </AuthContext.Provider>
   );

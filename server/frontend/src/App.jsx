@@ -10,7 +10,9 @@ import Members from './pages/Members.jsx';
 import MemberDetail from './pages/MemberDetail.jsx';
 
 import Accounts from './pages/Accounts.jsx';
-import Directory from './pages/Directory.jsx';
+
+import PasswordForm from './components/PasswordForm.jsx';
+import Profile from './pages/Profile.jsx';
 
 function RequireAuth({ children }) {
   const { isLoggedIn } = useAuth();
@@ -18,17 +20,19 @@ function RequireAuth({ children }) {
 }
 
 export default function App() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, pending } = useAuth();
+  if (pending) return <PasswordForm first />;
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route path="/" element={<Overview />} />
+        {!isAdmin && <Route path="/me" element={<Profile />} />}
         <Route path="/leaderboard" element={<Leaderboard />} />
-        <Route path="/stats" element={<Stats />} />
+        {isAdmin && <Route path="/stats" element={<Stats />} />}
         {isAdmin && <Route path="/history" element={<History />} />}
         {isAdmin && <Route path="/accounts" element={<Accounts />} />}
-        <Route path="/members" element={isAdmin ? <Members /> : <Directory />} />
+        {isAdmin && <Route path="/members" element={<Members />} />}
         {isAdmin && <Route path="/members/:code" element={<MemberDetail />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

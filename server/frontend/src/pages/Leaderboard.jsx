@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams, useOutletContext } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
   Box,
@@ -194,6 +194,8 @@ function Movement({ row }) {
 
 function Rankings({ query }) {
   const { isAdmin } = useAuth();
+  const profile = useOutletContext();
+  const code = profile?.data?.data.account.user_code;
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(10);
@@ -205,6 +207,7 @@ function Rankings({ query }) {
   if (loading || !data) return <LinearProgress />;
   const { members, previous } = data.data;
   if (!members.length) return <EmptyState title="Chưa có thành viên đang hoạt động" />;
+  const mine = code && members.find(row => row.user_code === code);
   const ranked = members.filter((m) => m.rank);
   const rows = members.filter(
     (m) =>
@@ -224,6 +227,15 @@ function Rankings({ query }) {
           />
         </Card>
       )}
+      {mine && <Card variant="outlined" sx={{ p: 2, borderColor: 'primary.main' }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-around" gap={2} flexWrap="wrap">
+          <Box textAlign="center"><Typography variant="body2" color="text.secondary">Hạng của bạn</Typography>
+            <Typography variant="h6" color="primary">{mine.rank ? '#' + mine.rank + ' / ' + members.length : 'Chưa có hạng'}</Typography></Box>
+          <Box textAlign="center"><Typography variant="body2" color="text.secondary">Giờ hợp lệ</Typography>
+            <Typography variant="h6">{formatDuration(mine.seconds)}</Typography></Box>
+          <Box textAlign="center"><Typography variant="body2" color="text.secondary">Biến động</Typography><Movement row={mine} /></Box>
+        </Stack>
+      </Card>}
       <Card>
         <Stack
           direction={{ xs: 'column', lg: 'row' }}
@@ -270,7 +282,7 @@ function Rankings({ query }) {
             }}
           />
         </Stack>
-        <TableContainer>
+        <TableContainer sx={{ position: 'relative' }}>
           <Table
             size="small"
             aria-label="Xếp hạng theo giờ hợp lệ"
@@ -279,6 +291,7 @@ function Rankings({ query }) {
               '& td': { py: 1.2, whiteSpace: 'nowrap' },
               [theme.breakpoints.down('sm')]: {
                 '& thead': {
+                  display: 'block',
                   position: 'absolute',
                   width: 1,
                   height: 1,
@@ -336,7 +349,7 @@ function Rankings({ query }) {
             </TableHead>
             <TableBody>
               {rows.slice(activePage * limit, (activePage + 1) * limit).map((m) => (
-                <TableRow key={m.user_code} hover>
+                <TableRow key={m.user_code} hover selected={m === mine}>
                   <TableCell align="center">
                     <strong>{m.rank ?? '—'}</strong>
                   </TableCell>
@@ -355,7 +368,7 @@ function Rankings({ query }) {
                           underline="hover"
                         >
                           {m.full_name}
-                        </Link> : <Typography fontWeight={500}>{m.full_name}</Typography>}
+                        </Link> : <Typography fontWeight={500}>{m.full_name} {m === mine && <Chip label="Bạn" size="small" color="primary" />}</Typography>}
                         <Typography display="block" variant="caption" color="text.secondary">
                           {m.user_code}
                           {m.ongoing ? ' · Đang ở Lab' : ''}

@@ -11,7 +11,8 @@ setInterval(() => {
     if (session.expires <= Date.now()) sessions.delete(token);
 }, 60000).unref();
 
-export const memberSession = (email) => issue('member', email);
+export const memberSession = (email, pending = false) => issue(pending ? 'pending' : 'member', email);
+export const stillActive = req => sessions.get(req.token) === req.session && req.session.expires > Date.now();
 export function revoke(email) {
   for (const [token, session] of sessions)
     if (session.email === email) sessions.delete(token);
@@ -26,7 +27,7 @@ export function login(password) {
   return issue('admin');
 }
 
-export function requireSession(req, res, next) {
+export function requireLogin(req, res, next) {
   const header = req.header('authorization') || '';
   const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
   const session = sessions.get(token);
@@ -36,6 +37,13 @@ export function requireSession(req, res, next) {
   req.session = session;
   req.token = token;
   next();
+}
+
+export function requireSession(req, res, next) {
+  requireLogin(req, res, () => {
+    if (req.session.role === 'pending') return res.status(403).json({ message: 'Cần đổi mật khẩu trước.' });
+    next();
+  });
 }
 
 export function requireAdmin(req, res, next) {
