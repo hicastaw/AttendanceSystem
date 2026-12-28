@@ -1,14 +1,33 @@
 import express from 'express';
 import axios from 'axios';
 import FormData from 'form-data';
-import db, { getCurrentPipeline } from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import db, { getCurrentPipeline, syncEmailLinks } from '../db.js';
+import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { uploadMemory } from '../upload.js';
 
 const router = express.Router();
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8001';
 
 const normalizeCode = (code) => String(code).trim().toUpperCase();
+
+const saveProfile = db.transaction((statement, ...params) => {
+  const info = statement.run(...params);
+  if (info.changes) syncEmailLinks();
+  return info;
+});
+
+function validateEmail(email, code, res) {
+  if (!email) return true;
+  if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+    res.status(400).json({ message: 'Email không hợp lệ.' });
+    return false;
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE lower(trim(email))=? AND user_code<>?').get(email.trim().toLowerCase(), code)) {
+    res.status(409).json({ message: 'Email đã có trong hồ sơ khác. Hãy kiểm tra lại trước khi lưu.' });
+    return false;
+  }
+  return true;
+}
 
 const selectUsers = (where) => db.prepare(`
     SELECT
@@ -36,7 +55,11 @@ function withFaceStatus(rows) {
 }
 
 // GET /api/users — danh sách người dùng + tình trạng khuôn mặt + lần cuối có mặt
-router.get('/', requireAdmin, (req, res) => {
+router.get('/', requireSession, (req, res) => {
+  if (req.session.role === 'member') {
+    const data = db.prepare("SELECT user_code, full_name FROM users WHERE status='active' ORDER BY user_code").all();
+    return res.json({ status: 'success', data });
+  }
   res.json({ status: 'success', data: withFaceStatus(selectUsers('').all()) });
 });
 
@@ -61,7 +84,8 @@ router.patch('/:code', requireAdmin, (req, res) => {
     }
     sets.push('full_name = ?'); params.push(String(full_name).trim());
   }
-  if (email !== undefined) { sets.push('email = ?'); params.push(String(email).trim() || null); }
+  if (!validateEmail(email, code, res)) return;
+  if (email !== undefined) { sets.push('email = ?'); params.push(email?.trim() || null); }
   if (status !== undefined) {
     if (!['active', 'inactive'].includes(status)) {
       return res.status(400).json({ status: 'error', message: 'status phải là active hoặc inactive.' });
@@ -71,7 +95,7 @@ router.patch('/:code', requireAdmin, (req, res) => {
   if (!sets.length) {
     return res.status(400).json({ status: 'error', message: 'Không có trường nào để cập nhật.' });
   }
-  const info = db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE user_code = ?`).run(...params, code);
+  const info = saveProfile(db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE user_code = ?`), ...params, code);
   if (!info.changes) {
     return res.status(404).json({ status: 'error', message: `Không tìm thấy người dùng ${code}.` });
   }
@@ -82,7 +106,7 @@ router.patch('/:code', requireAdmin, (req, res) => {
 // ra/vào (ON DELETE CASCADE). Không khôi phục được.
 router.delete('/:code', requireAdmin, (req, res) => {
   const code = normalizeCode(req.params.code);
-  const info = db.prepare('DELETE FROM users WHERE user_code = ?').run(code);
+  const info = saveProfile(db.prepare('DELETE FROM users WHERE user_code = ?'), code);
   if (!info.changes) {
     return res.status(404).json({ status: 'error', message: `Không tìm thấy người dùng ${code}.` });
   }
@@ -95,10 +119,11 @@ router.post('/', requireAdmin, (req, res) => {
   if (!user_code || !full_name) {
     return res.status(400).json({ status: 'error', message: 'Thiếu user_code hoặc full_name.' });
   }
+  if (!validateEmail(email, '', res)) return;
   try {
-    const info = db.prepare(`
+    const info = saveProfile(db.prepare(`
       INSERT INTO users (user_code, full_name, email) VALUES (?, ?, ?)
-    `).run(String(user_code).trim().toUpperCase(), String(full_name).trim(), email || null);
+    `), String(user_code).trim().toUpperCase(), String(full_name).trim(), email?.trim() || null);
     res.status(201).json({ status: 'success', data: { user_id: info.lastInsertRowid } });
   } catch (err) {
     if (String(err.message).includes('UNIQUE')) {

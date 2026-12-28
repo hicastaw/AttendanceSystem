@@ -11,7 +11,11 @@ import Typography from '@mui/material/Typography';
 import { postJson } from '../api/client.js';
 import { useAuth } from '../auth.jsx';
 
+import { Tab, Tabs } from '@mui/material';
+
 export default function Login() {
+  const [admin, setAdmin] = useState(false);
+  const [email, setEmail] = useState('');
   const { isLoggedIn, login } = useAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
@@ -25,8 +29,8 @@ export default function Login() {
     setError('');
     setSubmitting(true);
     try {
-      const data = await postJson('/auth/login', { password });
-      login(data.data.token);
+      const data = await postJson(admin ? '/auth/login' : '/auth/member', admin ? { password } : { email, password });
+      login(data.data);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -41,15 +45,22 @@ export default function Login() {
         <CardContent sx={{ p: 4 }}>
           <Typography variant="h5" component="h1" sx={{ fontWeight: 500 }}>Lab Access</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>
-            Đăng nhập trang quản trị điểm danh phòng lab
+            Hệ thống điểm danh phòng lab
           </Typography>
-          <Box component="form" onSubmit={handleSubmit} noValidate>
+          <Tabs value={Number(admin)} variant="fullWidth" aria-label="Vai trò" sx={{ mb: 3 }}
+            onChange={(_, tab) => { setAdmin(Boolean(tab)); setPassword(''); setError(''); }}>
+            <Tab label="Thành viên" disabled={submitting} />
+            <Tab label="Quản trị" disabled={submitting} />
+          </Tabs>
+          <Box key={String(admin)} component="form" onSubmit={handleSubmit}>
+            {!admin && <TextField label="Email" type="email" autoComplete="username" required fullWidth
+              sx={{ mb: 2 }} autoFocus value={email} onChange={e => setEmail(e.target.value)} />}
             <TextField
-              label="Mật khẩu quản trị"
+              label={admin ? 'Mật khẩu quản trị' : 'Mật khẩu'}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              autoFocus
+              autoFocus={admin}
               required
               fullWidth
               autoComplete="current-password"

@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 
 export const PRESETS = {
   today: { label: 'Hôm nay', range: () => [dayjs(), dayjs()] },
+  last7: { label: '7 ngày', range: () => [dayjs().subtract(6, 'day'), dayjs()] },
   week: { label: 'Tuần này', range: () => [dayjs().startOf('week'), dayjs()] },
   month: { label: 'Tháng này', range: () => [dayjs().startOf('month'), dayjs()] },
   last30: { label: '30 ngày', range: () => [dayjs().subtract(29, 'day'), dayjs()] },
@@ -19,7 +20,7 @@ export function presetRange(key) {
 export const toQuery = (range) => ({ from: range.from.format('YYYY-MM-DD'), to: range.to.format('YYYY-MM-DD') });
 
 // Khoảng thời gian: chọn nhanh (Hôm nay / Tuần / Tháng / 30 ngày) hoặc tự chọn Từ ngày – Đến ngày.
-export default function RangePicker({ value, onChange, presets = Object.keys(PRESETS) }) {
+export default function RangePicker({ value, onChange, allowCustom = true, presets = ['today', 'week', 'month', 'last30'] }) {
   return (
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
       <ToggleButtonGroup
@@ -31,7 +32,7 @@ export default function RangePicker({ value, onChange, presets = Object.keys(PRE
       >
         {presets.map((key) => <ToggleButton key={key} value={key}>{PRESETS[key].label}</ToggleButton>)}
       </ToggleButtonGroup>
-      <Stack direction="row" spacing={1.5}>
+      {allowCustom && <Stack direction="row" spacing={1.5}>
         <DatePicker
           label="Từ ngày"
           value={value.from}
@@ -47,7 +48,7 @@ export default function RangePicker({ value, onChange, presets = Object.keys(PRE
           onChange={(d) => d?.isValid() && onChange({ preset: null, from: value.from, to: d })}
           slotProps={{ textField: { size: 'small', sx: { width: 160 } } }}
         />
-      </Stack>
+      </Stack>}
     </Stack>
   );
 }

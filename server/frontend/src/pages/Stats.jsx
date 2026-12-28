@@ -15,6 +15,8 @@ import RangePicker, { presetRange, toQuery } from '../components/RangePicker.jsx
 import { EmptyState, ErrorAlert, SectionCard, StatCard, useChartColors } from '../components/common.jsx';
 import { downloadCsv, formatDay, formatDuration, formatHours, formatRelativeDay } from '../utils/format.js';
 
+import { useAuth } from '../auth.jsx';
+
 const columns = [
   { field: 'full_name', headerName: 'Thành viên', flex: 1.4, minWidth: 180 },
   { field: 'user_code', headerName: 'Mã', width: 110 },
@@ -33,6 +35,7 @@ const columns = [
 ];
 
 export default function Stats() {
+  const { isAdmin } = useAuth();
   const navigate = useNavigate();
   const colors = useChartColors();
   const [range, setRange] = useState(() => presetRange('week'));
@@ -58,21 +61,21 @@ export default function Stats() {
     <Stack spacing={3}>
       <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ lg: 'center' }}>
         <RangePicker value={range} onChange={setRange} />
-        <Button
+        {isAdmin && <Button
           variant="outlined"
           startIcon={<FileDownloadOutlinedIcon />}
           onClick={exportCsv}
           disabled={loading || !members.length}
         >
           Xuất CSV
-        </Button>
+        </Button>}
       </Stack>
 
       <ErrorAlert message={error} onRetry={reload} />
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard label="Người có mặt" value={stats?.summary.people_present ?? 0} caption={`trên ${members.length} thành viên`} loading={loading} />
+          <StatCard label="Số người từng có mặt" value={stats?.summary.people_present ?? 0} caption={isAdmin ? `trên ${members.length} thành viên` : "mỗi người tính một lần trong kỳ"} loading={loading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard label="Tổng giờ có mặt" value={formatHours(stats?.summary.total_seconds)} caption="gồm lượt đang ở lab tới hiện tại; không tính lượt thiếu ra" loading={loading} />
@@ -126,7 +129,7 @@ export default function Stats() {
         </Grid>
       </Grid>
 
-      <Paper variant="outlined">
+      {isAdmin && <Paper variant="outlined">
         <Box>
           <DataGrid
             autoHeight
@@ -146,7 +149,7 @@ export default function Stats() {
             }}
           />
         </Box>
-      </Paper>
+      </Paper>}
     </Stack>
   );
 }

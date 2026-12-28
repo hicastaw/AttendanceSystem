@@ -21,7 +21,7 @@ const describe = (d) =>
     .join(' · ');
 
 export default function ActivityCalendar({ code }) {
-  const { data, loading, error, reload } = useApi(() => apiGet('/activity/' + encodeURIComponent(code)), [], {
+  const { data, loading, error, reload } = useApi(() => apiGet(code ? '/activity/' + encodeURIComponent(code) : '/me/activity'), [], {
     intervalMs: 60000,
   });
   const [selected, setSelected] = useState('');

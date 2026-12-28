@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
@@ -26,14 +26,24 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuth } from '../auth.jsx';
 import DeviceChip from './DeviceChip.jsx';
 
+import AccountsIcon from '@mui/icons-material/ManageAccountsOutlined';
+
+import PersonIcon from '@mui/icons-material/PersonOutline';
+
+import MemberMenu from './MemberMenu.jsx';
+import useApi from '../hooks/useApi.js';
+import { apiGet } from '../api/client.js';
+
 const DRAWER_WIDTH = 240;
 
 export const NAV_ITEMS = [
   { to: '/', label: 'Tổng quan', icon: <DashboardOutlinedIcon /> },
+  { to: '/me', label: 'Hoạt động của tôi', member: true, icon: <PersonIcon /> },
   { to: '/leaderboard', label: 'Bảng xếp hạng', icon: <Trophy /> },
-  { to: '/stats', label: 'Thống kê', icon: <InsightsOutlinedIcon /> },
-  { to: '/history', label: 'Lịch sử ra/vào', icon: <HistoryIcon /> },
-  { to: '/members', label: 'Thành viên', icon: <PeopleOutlineIcon /> },
+  { to: '/stats', admin: true, label: 'Thống kê', icon: <InsightsOutlinedIcon /> },
+  { to: '/history', admin: true, label: 'Lịch sử ra/vào', icon: <HistoryIcon /> },
+  { to: '/members', admin: true, label: 'Thành viên', icon: <PeopleOutlineIcon /> },
+  { to: '/accounts', label: 'Tài khoản', admin: true, icon: <AccountsIcon /> },
 ];
 
 function pageTitle(pathname) {
@@ -55,13 +65,26 @@ function ColorModeButton() {
   );
 }
 
+function MemberShell() {
+  const profile = useApi(() => apiGet('/me'), [], { intervalMs: 30000 });
+  return <Layout profile={profile} />;
+}
+
 export default function AppShell() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <Layout /> : <MemberShell />;
+}
+
+function Layout({ profile }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
   const smUp = useMediaQuery(theme.breakpoints.up('sm'));
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { logout } = useAuth();
+  const { logout, isAdmin } = useAuth();
   const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = isAdmin ? 'Lab Access — Quản trị' : pageTitle(pathname) + ' · Lab Access';
+  }, [isAdmin, pathname]);
 
   const nav = (
     <>
@@ -69,7 +92,7 @@ export default function AppShell() {
         <Typography variant="h6" component="div" sx={{ fontWeight: 500 }}>Lab Access</Typography>
       </Toolbar>
       <List component="nav" aria-label="Điều hướng chính">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => isAdmin ? !item.member : !item.admin).map((item) => {
           const selected = item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
           return (
             <ListItemButton
@@ -104,6 +127,7 @@ export default function AppShell() {
           <Typography variant="h6" component="h1" noWrap sx={{ flexGrow: 1 }}>
             {pageTitle(pathname)}
           </Typography>
+          {isAdmin ? <>
           <Stack direction="row" spacing={1}>
             <DeviceChip compact={!smUp} />
           </Stack>
@@ -113,6 +137,7 @@ export default function AppShell() {
               <LogoutIcon />
             </IconButton>
           </Tooltip>
+          </> : <MemberMenu account={profile.data?.data.account} />}
         </Toolbar>
       </AppBar>
 
@@ -130,7 +155,7 @@ export default function AppShell() {
 
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
         <Toolbar />
-        <Outlet />
+        <Outlet context={profile} />
       </Box>
     </Box>
   );

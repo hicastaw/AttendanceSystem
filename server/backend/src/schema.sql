@@ -1,5 +1,15 @@
--- Schema tối giản cho PoC điểm danh ra/vào phòng lab bằng khuôn mặt.
--- Không có courses/classes/lecturers/sections/sessions — chỉ 3 bảng.
+-- Only admin-managed profile emails are eligible for automatic linking.
+CREATE TABLE IF NOT EXISTS viewer_accounts (
+  email TEXT PRIMARY KEY COLLATE NOCASE NOT NULL,
+  full_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+  auto_link INTEGER NOT NULL DEFAULT 1 CHECK (auto_link IN (0,1)),
+  must_change INTEGER NOT NULL DEFAULT 1 CHECK (must_change IN (0,1)),
+  user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- embedding lưu dạng TEXT (JSON.stringify của mảng 512 số) vì SQLite không có
 -- kiểu vector, và cũng không cần: so khớp cosine đã chuyển hết xuống edge (numpy).
 

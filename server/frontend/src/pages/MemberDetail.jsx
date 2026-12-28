@@ -32,7 +32,7 @@ import { formatDate, formatDateTime, formatDay, formatDuration, formatHours, for
 // Ngưỡng độ nét tối thiểu AI service chấp nhận khi đăng ký (server/ai/main.py).
 const FACE_SHARPNESS_MIN = 100;
 
-const sessionColumns = [
+export const sessionColumns = [
   { field: 'day', headerName: 'Ngày', width: 130, valueFormatter: (v) => formatDay(v) },
   { field: 'check_in', headerName: 'Vào', width: 100, valueFormatter: (v) => formatTime(v) },
   { field: 'check_out', headerName: 'Ra', width: 100, valueFormatter: (v) => formatTime(v) },

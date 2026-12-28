@@ -1,6 +1,6 @@
 import express from 'express';
 import db from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireSession } from '../middleware/auth.js';
 import { buildSessions, dayRange, loadEvents, todayKey } from '../sessions.js';
 
 const router = express.Router();
@@ -66,9 +66,19 @@ function rank(users, sessions) {
   });
 }
 
-router.get('/leaderboard', requireAdmin, (req, res) => {
-  const { from, to, preset } = req.query;
+router.get('/leaderboard', requireSession, (req, res) => {
+  const { preset } = req.query;
+  let { from, to } = req.query;
   const now = new Date();
+  if (req.session.role === 'member') {
+    const today = todayKey(now);
+    const start = preset === 'month' ? today.slice(0, 8) + '01'
+      : preset === 'week' ? shift(today, -((new Date(today).getUTCDay() + 6) % 7)) : null;
+    if (!start || (from !== undefined && from !== start) || (to !== undefined && to !== today))
+      return res.status(403).json({ message: 'Chỉ xem được bảng xếp hạng tuần và tháng hiện tại.' });
+    from = start;
+    to = today;
+  }
   const previous =
     valid(from) &&
     valid(to) &&
@@ -90,7 +100,9 @@ router.get('/leaderboard', requireAdmin, (req, res) => {
     sessions.filter((s) => s.day >= from),
   ).map((row) => {
     const previous_rank = before.get(row.user_code);
-    return { ...row, previous_rank, delta: previous_rank && row.rank ? previous_rank - row.rank : null };
+    const { user_code, full_name, rank, seconds, days, average } = row;
+    const visible = req.session.role === 'admin' ? row : { user_code, full_name, rank, seconds, days, average };
+    return { ...visible, previous_rank, delta: previous_rank && row.rank ? previous_rank - row.rank : null };
   });
   res.json({ status: 'success', data: { from, to, previous, members } });
 });
@@ -100,6 +112,10 @@ router.get('/activity/:code', requireAdmin, (req, res) => {
   if (!db.prepare('SELECT 1 FROM users WHERE user_code = ?').get(userCode)) {
     return res.status(404).json({ message: 'Không tìm thấy thành viên.' });
   }
+  sendCalendar(res, userCode);
+});
+
+function sendCalendar(res, userCode) {
   const now = new Date();
   const to = todayKey(now);
   const from = shift(to, -364);
@@ -114,6 +130,54 @@ router.get('/activity/:code', requireAdmin, (req, res) => {
     longest = Math.max(longest, current);
   }
   res.json({ status: 'success', data: { days, current, longest } });
+}
+
+// Never use client-supplied IDs to resolve a member's personal records.
+function ownAccount(req, res, next) {
+  if (req.session.role !== 'member') return res.sendStatus(403);
+  const account = db.prepare(`SELECT a.email, a.full_name, u.user_code, u.full_name AS profile_name
+    FROM viewer_accounts a LEFT JOIN users u ON a.user_id=u.user_id AND u.status='active'
+    WHERE a.email=? AND a.enabled=1 AND a.must_change=0`).get(req.session.email);
+  if (!account) return res.sendStatus(401);
+  req.account = account;
+  next();
+}
+
+router.get('/me/activity', requireSession, ownAccount, (req, res) => {
+  if (!req.account.user_code) return res.status(404).json({ message: 'Chưa liên kết hồ sơ.' });
+  sendCalendar(res, req.account.user_code);
+});
+
+router.get('/me', requireSession, ownAccount, (req, res) => {
+  const account = req.account;
+  if (!account.user_code) return res.json({ data: { account } });
+  const now = new Date();
+  const today = todayKey(now);
+  const monday = shift(today, -((new Date(today).getUTCDay() + 6) % 7));
+  const month = today.slice(0, 8) + '01';
+  const lastWeek = comparison(monday, today, 'week');
+  const lastMonth = comparison(month, today, 'month');
+  const sessions = buildSessions(loadEvents({
+    userCode: account.user_code, from: lastMonth.from, to: today,
+  }), now);
+  const hours = (from, to = today) => sessions.reduce((n, s) =>
+    n + (s.day >= from && s.day <= to ? s.duration_seconds : 0), 0);
+  const missing = sessions.filter(s => s.status === 'missing_out' && s.day >= month);
+  res.json({ data: {
+    account, since: sessions.find(s => s.status === 'ongoing')?.check_in,
+    today: hours(today), week: hours(monday), month: hours(month),
+    previousWeek: hours(lastWeek.from, lastWeek.to), previousMonth: hours(lastMonth.from, lastMonth.to),
+    missing: missing.length, lastMissing: missing.at(-1)?.day,
+  } });
+});
+
+router.get('/me/sessions', requireSession, ownAccount, (req, res) => {
+  const { from, to } = req.query;
+  if (!req.account.user_code) return res.status(404).json({ message: 'Chưa liên kết hồ sơ.' });
+  if (!valid(from) || !valid(to) || from > to || Date.parse(to) - Date.parse(from) >= 366 * DAY)
+    return res.status(400).json({ message: 'Chọn khoảng ngày hợp lệ, tối đa 366 ngày.' });
+  const sessions = buildSessions(loadEvents({ from, to, userCode: req.account.user_code }));
+  res.json({ data: sessions.reverse() });
 });
 
 export default router;
