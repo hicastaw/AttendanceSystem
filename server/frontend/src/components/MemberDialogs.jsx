@@ -85,7 +85,7 @@ export function MemberFormDialog({ open, member, onClose, onSaved }) {
 
 const FACE_TIPS = 'Nhìn thẳng vào camera, đủ sáng, không đeo khẩu trang; chỉ một khuôn mặt trong khung.';
 
-export function FaceRegisterDialog({ open, member, onClose, onSaved, self = false }) {
+export function FaceRegisterDialog({ open, member, onClose, onSaved, self = false, updating = false }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const generation = useRef(0);
@@ -163,7 +163,7 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved, self = fals
     try {
       const body = new FormData();
       body.append('face_image', blob, 'face.jpg');
-      await api(self ? '/me/face' : `/users/${member.user_code}/face`, { method: 'POST', body });
+      await api(self ? '/me/face' : `/users/${member.user_code}/face`, { method: updating ? 'PUT' : 'POST', body });
       onSaved(member.user_code);
     } catch (err) {
       setError(err.message);
@@ -174,12 +174,14 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved, self = fals
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Đăng ký khuôn mặt · {member?.full_name}</DialogTitle>
+      <DialogTitle>{updating ? 'Cập nhật' : 'Đăng ký'} khuôn mặt · {member?.full_name}</DialogTitle>
       <DialogContent>
         {self && <Box sx={{ mb: 2, overflowWrap: 'anywhere' }}>
           <Typography>{member.email}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Khi lưu, bạn đồng ý dùng khuôn mặt để điểm danh. Hệ thống lưu mẫu nhận diện và tự đồng bộ tới thiết bị. Muốn thay mẫu, hãy liên hệ quản trị viên.
+            {updating
+              ? 'Ảnh mới phải khớp với khuôn mặt đã đăng ký. Khi lưu thành công, mẫu mới sẽ thay thế mẫu cũ.'
+              : 'Khi lưu, bạn đồng ý dùng khuôn mặt để điểm danh. Hệ thống tự đồng bộ mẫu nhận diện tới thiết bị.'}
           </Typography>
         </Box>}
         <DialogContentText sx={{ mb: 2 }}>{FACE_TIPS}</DialogContentText>
@@ -224,7 +226,7 @@ export function FaceRegisterDialog({ open, member, onClose, onSaved, self = fals
           disabled={!blob || saving || cameraOn || opening}
           startIcon={saving ? <CircularProgress size={18} color="inherit" /> : null}
         >
-          {saving ? 'Đang kiểm tra ảnh…' : 'Lưu khuôn mặt'}
+          {saving ? 'Đang kiểm tra ảnh…' : updating ? 'Lưu và thay mẫu' : 'Lưu khuôn mặt'}
         </Button>
       </DialogActions>
     </Dialog>

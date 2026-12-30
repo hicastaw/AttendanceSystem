@@ -5,10 +5,11 @@ import db, { getCurrentPipeline, syncEmailLinks } from './db.js';
 import { stillActive } from './middleware/auth.js';
 import { uploadMemory } from './upload.js';
 
-const lookup = db.prepare(`SELECT a.user_id, a.auto_link, a.full_name, u.status, f.face_profile_id
+const lookup = db.prepare(`SELECT a.user_id, a.auto_link, a.full_name, u.status, f.face_profile_id, f.embedding, f.pipeline
   FROM viewer_accounts a LEFT JOIN users u ON a.user_id=u.user_id
   LEFT JOIN face_profiles f ON f.user_id=u.user_id
   WHERE a.email=? AND a.enabled=1 AND a.must_change=0`);
+const matchThreshold = 0.60;
 const emailExists = db.prepare('SELECT 1 FROM users WHERE lower(trim(email))=?');
 
 export function enrollmentStatus(email) {
@@ -29,11 +30,14 @@ function unitVector(v) {
 }
 
 // Keep identity checks, duplicate detection, account creation and insertion atomic.
-const save = db.transaction((req, originalId, ai) => {
+const save = db.transaction((req, original, ai) => {
   const { email } = req.session;
   const row = lookup.get(email);
   if (!stillActive(req) || !row) reject(401, 'Vui lòng đăng nhập lại.');
-  if (row.user_id !== originalId || !['new','ready'].includes(enrollmentStatus(email)))
+  const updating = req.method === 'PUT';
+  if (row.user_id !== original.user_id || !canSave(enrollmentStatus(email), updating) ||
+      row.face_profile_id !== original.face_profile_id || row.embedding !== original.embedding ||
+      row.pipeline !== original.pipeline)
     reject(409, 'Hồ sơ đã thay đổi. Vui lòng tải lại trang.');
   const { embedding, pipeline, sharpness_score } = ai;
   if (!unitVector(embedding) || pipeline?.embedding_dimension !== 512 ||
@@ -42,13 +46,29 @@ const save = db.transaction((req, originalId, ai) => {
   const metadata = JSON.stringify(pipeline);
   const current = getCurrentPipeline();
   if (current && current !== metadata) reject(409, 'Mô hình nhận diện đã thay đổi. Liên hệ quản trị viên.');
-  // Compare only compatible normalized EdgeFace vectors, including inactive members.
-  for (const existing of db.prepare('SELECT embedding FROM face_profiles WHERE pipeline=?').iterate(metadata)) {
+  if (updating && row.pipeline !== metadata)
+    reject(409, 'Mẫu cũ dùng mô hình khác. Liên hệ quản trị viên để cập nhật.');
+
+  // Check the owner's identity and reject matches to any other profile, including inactive ones.
+  const profiles = db.prepare('SELECT user_id, embedding FROM face_profiles WHERE pipeline=?');
+  for (const existing of profiles.iterate(metadata)) {
     const other = JSON.parse(existing.embedding);
     if (!unitVector(other)) reject(409, 'Không thể đối chiếu dữ liệu. Liên hệ quản trị viên.');
     const similarity = embedding.reduce((sum, n, i) => sum + n * other[i], 0);
-    if (similarity >= 0.60) reject(409, 'Khuôn mặt có thể đã được đăng ký. Liên hệ quản trị viên để kiểm tra.');
+    if (updating && existing.user_id === row.user_id) {
+      if (similarity < matchThreshold)
+        reject(409, 'Ảnh mới không khớp với khuôn mặt đã đăng ký. Hãy chụp lại hoặc liên hệ quản trị viên.');
+      continue;
+    }
+    if (similarity >= matchThreshold) reject(409, 'Khuôn mặt có thể đã được đăng ký. Liên hệ quản trị viên để kiểm tra.');
   }
+  if (updating) {
+    db.prepare(`UPDATE face_profiles SET embedding=?, quality_score=?, image_path=NULL,
+      updated_at=strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime') WHERE user_id=?`)
+      .run(JSON.stringify(embedding), sharpness_score, row.user_id);
+    return;
+  }
+
   let id = row.user_id;
   if (!id) {
     const code = 'LAB-' + randomUUID().slice(0, 8).toUpperCase();
@@ -61,14 +81,19 @@ const save = db.transaction((req, originalId, ai) => {
     .run(id, JSON.stringify(embedding), metadata, sharpness_score);
 });
 
+function canSave(status, updating) {
+  return updating ? status === 'registered' : ['new', 'ready'].includes(status);
+}
+
 const upload = uploadMemory.single('face_image');
 const pending = new Set();
 export function enroll(req, res) {
   const { email } = req.session;
-  if (!['new','ready'].includes(req.account.enrollment))
-    return res.status(409).json({ message: 'Không thể đăng ký lại khuôn mặt.' });
+  const updating = req.method === 'PUT';
+  if (!canSave(req.account.enrollment, updating))
+    return res.status(409).json({ message: 'Trạng thái hồ sơ đã thay đổi. Vui lòng tải lại trang.' });
   if (pending.has(email)) return res.status(429).json({ message: 'Đang xử lý ảnh. Vui lòng đợi.' });
-  const originalId = lookup.get(email).user_id;
+  const original = lookup.get(email);
   pending.add(email);
   res.once('close', () => pending.delete(email));
   upload(req, res, async error => {
@@ -83,12 +108,12 @@ export function enroll(req, res) {
       });
       if (res.destroyed) return;
       if (data?.is_valid !== true) return res.status(400).json({ message: data?.message || 'Vui lòng chụp lại.' });
-      save.immediate(req, originalId, data);
-      res.status(201).json({ status: 'success' });
+      save.immediate(req, original, data);
+      res.status(updating ? 200 : 201).json({ status: 'success' });
     } catch (err) {
       if (err.enrollmentStatus) return res.status(err.enrollmentStatus).json({ message: err.message });
       if (err.response?.status === 400) return res.status(400).json({ message: 'Ảnh không hợp lệ.' });
-      res.status(503).json({ message: 'Chưa thể đăng ký khuôn mặt. Vui lòng thử lại sau.' });
+      res.status(503).json({ message: 'Chưa thể lưu khuôn mặt. Vui lòng thử lại sau.' });
     }
   });
 }

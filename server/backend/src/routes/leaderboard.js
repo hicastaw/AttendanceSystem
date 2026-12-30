@@ -146,6 +146,7 @@ function ownAccount(req, res, next) {
 }
 
 router.post('/me/face', requireSession, ownAccount, enroll);
+router.put('/me/face', requireSession, ownAccount, enroll);
 
 router.get('/me/activity', requireSession, ownAccount, (req, res) => {
   if (!req.account.user_code) return res.status(404).json({ message: 'Chưa liên kết hồ sơ.' });
