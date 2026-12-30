@@ -20,6 +20,7 @@ import { apiGet } from '../api/client.js';
 import useApi from '../hooks/useApi.js';
 import { EmptyState, ErrorAlert, SectionCard, StatCard, useChartColors } from '../components/common.jsx';
 import { EventTypeChip } from '../components/StatusChips.jsx';
+import FaceEnrollment from '../components/FaceEnrollment.jsx';
 import MemberAvatar from '../components/MemberAvatar.jsx';
 import { formatDuration, formatPercent, formatRelativeDay, formatTime } from '../utils/format.js';
 
@@ -145,6 +146,7 @@ function MemberOverview() {
       {account.user_code && <Chip color={me.since ? 'success' : 'default'}
         label={me.since ? 'Đang ở lab từ ' + formatTime(me.since) : 'Ngoài lab'} />}
     </Stack>}
+    <FaceEnrollment overview />
     {me?.missing > 0 && <Alert severity="warning" action={<Button component={RouterLink} color="inherit" to="/me?missing=1">Xem</Button>}>
       Bạn có {me.missing} lượt thiếu giờ ra trong tháng này.
     </Alert>}
