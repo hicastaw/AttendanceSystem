@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Box, Button, Dialog, DialogContent, Divider, IconButton, ListItemIcon, Menu, MenuItem, Typography } from '@mui/material';
 import { useColorScheme } from '@mui/material/styles';
+import { Link } from 'react-router-dom';
+import Face from '@mui/icons-material/FaceOutlined';
 import Account from '@mui/icons-material/AccountCircleOutlined';
 import Lock from '@mui/icons-material/LockOutlined';
 import Contrast from '@mui/icons-material/Contrast';
@@ -33,6 +35,9 @@ export default function MemberMenu({ account }) {
       </Box>
       <Divider />
       <MenuItem onClick={() => open('info')}><ListItemIcon><Account /></ListItemIcon>Thông tin tài khoản</MenuItem>
+      <MenuItem component={Link} to="/me" onClick={() => setAnchor(null)}>
+        <ListItemIcon><Face /></ListItemIcon>Khuôn mặt điểm danh
+      </MenuItem>
       <MenuItem onClick={() => open('password')}><ListItemIcon><Lock /></ListItemIcon>Đổi mật khẩu</MenuItem>
       <MenuItem onClick={() => { setMode(dark ? 'light' : 'dark'); setAnchor(null); }}>
         <ListItemIcon><Contrast /></ListItemIcon>Chuyển sang giao diện {dark ? 'sáng' : 'tối'}
