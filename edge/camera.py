@@ -17,7 +17,8 @@ FALLBACK_NODES = ["/dev/video0", "/dev/video1", "/dev/video2"]
 
 class Camera:
     def __init__(self, device, width=640, height=480, fps=10, fourcc="MJPG",
-                 backend="v4l2", camera_index=0):
+                 backend="v4l2", camera_index=0, rotation=0):
+        self.rotation = rotation
         self.configured_device = device
         self.width, self.height, self.fps = width, height, fps
         self.fourcc, self.backend, self.camera_index = fourcc, backend, camera_index
@@ -169,6 +170,8 @@ class Camera:
             if ok:
                 self.frames_captured += 1
                 self.last_capture_at = time.monotonic()
+        if ok and self.rotation == 180:
+            frame = cv2.rotate(frame, cv2.ROTATE_180)
         if not ok:
             logger.warning("Camera không cung cấp frame; đóng để reconnect")
             self.release()
